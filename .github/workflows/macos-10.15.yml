@@ -1,0 +1,69 @@
+name: Qv2ray macOS 10.15 build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      _QV2RAY_BUILD_INFO_: Qv2ray GitHub Actions macOS build
+      _QV2RAY_BUILD_EXTRA_INFO_: qt5.15.2-macos10.15-${{ github.sha }}
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Qt 5.15.2
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 5.15.2
+          arch: clang_64
+          cache: true
+
+      - name: Install build dependencies
+        run: brew install protobuf grpc ninja pkg-config openssl@3
+
+      - name: Set up Node.js for DMG packaging
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install appdmg
+        run: npm install --global appdmg
+
+      - name: Configure and build Qv2ray
+        env:
+          PKG_CONFIG_PATH: /usr/local/opt/openssl@3/lib/pkgconfig
+        run: |
+          cmake -S . -B build-macos -GNinja \
+            -DCMAKE_INSTALL_PREFIX=installed \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 \
+            -DQV2RAY_USE_V5_CORE=ON
+          cmake --build build-macos --parallel "$(sysctl -n hw.logicalcpu)"
+          cmake --install build-macos
+          (cd build-macos && appdmg ../assets/package_dmg.json ../Qv2ray-macOS-10.15-x86_64.dmg)
+
+      - name: Verify target architecture and deployment target
+        run: |
+          APP="build-macos/installed/qv2ray.app/Contents/MacOS/qv2ray"
+          test -x "$APP"
+          lipo "$APP" -verify_arch x86_64
+          otool -l "$APP" | grep -A5 LC_BUILD_VERSION
+          otool -l "$APP" | grep -A4 LC_VERSION_MIN_MACOSX || true
+          test -s Qv2ray-macOS-10.15-x86_64.dmg
+
+      - name: Upload Catalina-compatible DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: Qv2ray-macOS-10.15-x86_64
+          path: Qv2ray-macOS-10.15-x86_64.dmg
+          if-no-files-found: error
+          retention-days: 14
