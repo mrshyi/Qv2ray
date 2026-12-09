@@ -46,6 +46,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES=x86_64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             -DQV2RAY_USE_V5_CORE=ON
           cmake --build build-macos --parallel "$(sysctl -n hw.logicalcpu)"
           cmake --install build-macos
