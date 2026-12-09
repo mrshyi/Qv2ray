@@ -54,11 +54,19 @@ jobs:
 
       - name: Verify target architecture and deployment target
         run: |
-          APP="build-macos/installed/qv2ray.app/Contents/MacOS/qv2ray"
+          APP="installed/qv2ray.app/Contents/MacOS/qv2ray"
           test -x "$APP"
           lipo "$APP" -verify_arch x86_64
-          otool -l "$APP" | grep -A5 LC_BUILD_VERSION
-          otool -l "$APP" | grep -A4 LC_VERSION_MIN_MACOSX || true
+          python3 - "$APP" <<'PY'
+          import re, subprocess, sys
+          output = subprocess.check_output(["otool", "-l", sys.argv[1]], text=True)
+          match = re.search(r"LC_BUILD_VERSION.*?minos\s+(\S+)", output, re.S)
+          if not match:
+              match = re.search(r"LC_VERSION_MIN_MACOSX.*?version\s+(\S+)", output, re.S)
+          if not match or match.group(1) != "10.15":
+              raise SystemExit(f"Expected macOS minimum 10.15; found {match.group(1) if match else 'no deployment command'}")
+          print(f"Verified macOS minimum version: {match.group(1)}")
+          PY
           test -s Qv2ray-macOS-10.15-x86_64.dmg
 
       - name: Upload Catalina-compatible DMG
