@@ -1,6 +1,9 @@
 #pragma once
 #include "base/Qv2rayBase.hpp"
+#pragma push_macro("LOG")
+#undef LOG
 #include "v2ray_api.grpc.pb.h"
+#pragma pop_macro("LOG")
 
 #include <grpc++/grpc++.h>
 

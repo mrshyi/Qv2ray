@@ -1,6 +1,9 @@
 #include "APIBackend.hpp"
 
+#pragma push_macro("LOG")
+#undef LOG
 #include "v2ray_api.pb.h"
+#pragma pop_macro("LOG")
 using namespace v2ray::core::app::stats::command;
 using grpc::Channel;
 using grpc::ClientContext;
