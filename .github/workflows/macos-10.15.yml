@@ -26,8 +26,10 @@ jobs:
           arch: clang_64
           cache: true
 
-      - name: Install build dependencies
-        run: brew install protobuf grpc ninja pkg-config openssl@3
+      - name: Install MacPorts dependencies
+        uses: melusina-org/setup-macports@v1
+        with:
+          parameters: .github/parameters/setup-macports.yaml
 
       - name: Set up Node.js for DMG packaging
         uses: actions/setup-node@v4
@@ -39,7 +41,8 @@ jobs:
 
       - name: Configure and build Qv2ray
         env:
-          PKG_CONFIG_PATH: /usr/local/opt/openssl@3/lib/pkgconfig
+          CMAKE_PREFIX_PATH: /opt/local
+          PKG_CONFIG_PATH: /opt/local/lib/pkgconfig
         run: |
           cmake -S . -B build-macos -GNinja \
             -DCMAKE_INSTALL_PREFIX=installed \
