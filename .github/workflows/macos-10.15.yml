@@ -9,7 +9,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 180
     env:
       _QV2RAY_BUILD_INFO_: Qv2ray GitHub Actions macOS build
       _QV2RAY_BUILD_EXTRA_INFO_: qt5.15.2-macos10.15-${{ github.sha }}
@@ -30,6 +30,12 @@ jobs:
         uses: melusina-org/setup-macports@v1
         with:
           parameters: .github/parameters/setup-macports.yaml
+
+      - name: Build dependencies for Catalina
+        run: |
+          echo "buildfromsource always" | sudo tee -a /opt/local/etc/macports/macports.conf
+          echo "macosx_deployment_target 10.15" | sudo tee -a /opt/local/etc/macports/macports.conf
+          port install grpc ninja pkgconfig
 
       - name: Set up Node.js for DMG packaging
         uses: actions/setup-node@v4
@@ -58,17 +64,37 @@ jobs:
       - name: Verify target architecture and deployment target
         run: |
           APP="installed/qv2ray.app/Contents/MacOS/qv2ray"
+          BUNDLE="installed/qv2ray.app"
           test -x "$APP"
           lipo "$APP" -verify_arch x86_64
-          python3 - "$APP" <<'PY'
-          import re, subprocess, sys
-          output = subprocess.check_output(["otool", "-l", sys.argv[1]], text=True)
-          match = re.search(r"LC_BUILD_VERSION.*?minos\s+(\S+)", output, re.S)
-          if not match:
-              match = re.search(r"LC_VERSION_MIN_MACOSX.*?version\s+(\S+)", output, re.S)
-          if not match or match.group(1) != "10.15":
-              raise SystemExit(f"Expected macOS minimum 10.15; found {match.group(1) if match else 'no deployment command'}")
-          print(f"Verified macOS minimum version: {match.group(1)}")
+          python3 - "$BUNDLE" <<'PY'
+          import pathlib, re, subprocess, sys
+          bundle = pathlib.Path(sys.argv[1])
+          binaries = []
+          for path in bundle.rglob("*"):
+              if not path.is_file():
+                  continue
+              probe = subprocess.run(["lipo", "-info", str(path)], capture_output=True, text=True)
+              if probe.returncode == 0:
+                  binaries.append(path)
+          if not binaries:
+              raise SystemExit("No Mach-O files found in app bundle")
+          failures = []
+          for path in binaries:
+              output = subprocess.check_output(["otool", "-l", str(path)], text=True)
+              matches = re.findall(r"LC_BUILD_VERSION.*?minos\s+(\S+)", output, re.S)
+              if not matches:
+                  matches = re.findall(r"LC_VERSION_MIN_MACOSX.*?version\s+(\S+)", output, re.S)
+              if not matches:
+                  failures.append(f"{path}: no macOS deployment load command")
+                  continue
+              for version in matches:
+                  parts = tuple(int(x) for x in version.split(".")[:2])
+                  if parts > (10, 15):
+                      failures.append(f"{path}: minimum macOS {version} exceeds 10.15")
+          if failures:
+              raise SystemExit("\n".join(failures))
+          print(f"Verified {len(binaries)} bundled Mach-O files target macOS 10.15 or earlier")
           PY
           test -s Qv2ray-macOS-10.15-x86_64.dmg
 
