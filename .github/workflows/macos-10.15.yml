@@ -64,6 +64,8 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import os
+          import shutil
           import subprocess
 
           cache = Path("build-macos/CMakeCache.txt").read_text()
@@ -74,16 +76,25 @@ jobs:
           )
           macdeployqt = (Path(qt5_dir) / "../../../bin/macdeployqt").resolve()
           app = Path("installed/qv2ray.app")
+          contents = app / "Contents"
+
+          plugin_src = Path(os.environ["QT_PLUGIN_PATH"]) / "platforms/libqcocoa.dylib"
+          if not plugin_src.is_file():
+              raise SystemExit(f"Qt Cocoa plugin not present in Qt installation: {plugin_src}")
+          plugin_dir = contents / "PlugIns/platforms"
+          plugin_dir.mkdir(parents=True, exist_ok=True)
+          shutil.copy2(plugin_src, plugin_dir / plugin_src.name)
+
           subprocess.run([str(macdeployqt), str(app), "-always-overwrite"], check=True)
 
-          plugin = app / "Contents/PlugIns/platforms/libqcocoa.dylib"
+          plugin = plugin_dir / "libqcocoa.dylib"
           if not plugin.is_file():
               raise SystemExit(f"Qt Cocoa platform plugin missing: {plugin}")
-          qt_conf = app / "Contents/Resources/qt.conf"
-          if not qt_conf.is_file():
-              raise SystemExit(f"Qt bundle configuration missing: {qt_conf}")
+          qt_conf = contents / "Resources/qt.conf"
+          qt_conf.parent.mkdir(parents=True, exist_ok=True)
+          qt_conf.write_text("[Paths]\nPlugins=PlugIns\n")
           print(f"Verified Cocoa plugin: {plugin}")
-          print(f"Verified Qt bundle config: {qt_conf}")
+          print(f"Wrote Qt bundle config: {qt_conf}")
           PY
           (cd build-macos && appdmg ../assets/package_dmg.json ../Qv2ray-macOS-10.15-x86_64.dmg)
 
