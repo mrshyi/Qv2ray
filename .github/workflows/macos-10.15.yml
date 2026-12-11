@@ -59,6 +59,32 @@ jobs:
             -DQV2RAY_USE_V5_CORE=ON
           cmake --build build-macos --parallel "$(sysctl -n hw.logicalcpu)"
           cmake --install build-macos
+
+      - name: Deploy Qt plugins into installed app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+
+          cache = Path("build-macos/CMakeCache.txt").read_text()
+          qt5_dir = next(
+              line.split("=", 1)[1]
+              for line in cache.splitlines()
+              if line.startswith("Qt5_DIR:PATH=")
+          )
+          macdeployqt = (Path(qt5_dir) / "../../../bin/macdeployqt").resolve()
+          app = Path("installed/qv2ray.app")
+          subprocess.run([str(macdeployqt), str(app), "-always-overwrite"], check=True)
+
+          plugin = app / "Contents/PlugIns/platforms/libqcocoa.dylib"
+          if not plugin.is_file():
+              raise SystemExit(f"Qt Cocoa platform plugin missing: {plugin}")
+          qt_conf = app / "Contents/Resources/qt.conf"
+          if not qt_conf.is_file():
+              raise SystemExit(f"Qt bundle configuration missing: {qt_conf}")
+          print(f"Verified Cocoa plugin: {plugin}")
+          print(f"Verified Qt bundle config: {qt_conf}")
+          PY
           (cd build-macos && appdmg ../assets/package_dmg.json ../Qv2ray-macOS-10.15-x86_64.dmg)
 
       - name: Verify target architecture and deployment target
